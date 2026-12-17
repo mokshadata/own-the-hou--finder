@@ -19,6 +19,7 @@ export function ListingCard({ item, }) {
     <div
       class={`col col-12 ${(!drawerState().open && 'lg:col-6') || (drawerState().open && 'xl:col-6') || ''}`}
       data-status={`${item.properties.statusTitle}`}
+      data-agency={`${item.properties.agency}`}
     >
       <div
         role="button"
@@ -50,7 +51,7 @@ export function ListingCard({ item, }) {
               </span>
             </h5>
             <span class="badge rounded-pill theme-warning fs-md">
-              {toTitleCase(item.properties.statusTitle)}
+              {item.properties.agency}
             </span>
           </div>
           <p class="card-text mb-0">

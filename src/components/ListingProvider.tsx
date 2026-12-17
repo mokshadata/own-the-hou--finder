@@ -14,6 +14,7 @@ export function createListings() {
   const [listings, setListings] = createSignal<ListingsState>({ houses: [], geoJSON: {type: 'FeatureCollection', features: []} })
   const [activeMapSelection, setActiveMapSelection] = createSignal()
   const [statusesToKeep, setStatusesToKeep] = createSignal(['For Sale'])
+  const [agenciesToKeep, setAgenciesToKeep] = createSignal(['Avenue CDC', 'Habitat for Humanity'])
   const activeFeature = () => (listings().geoJSON.features.find((item) => (item.id === activeMapSelection() && item.properties.type === 'listing')))
   const activeSubdivision = () => (listings().geoJSON.features.find((item) => (item.properties.houses?.includes(activeMapSelection()))))
   const focusFeatureCoords = () => (activeFeature() && activeFeature().geometry.coordinates || [])
@@ -23,6 +24,7 @@ export function createListings() {
     listings, setListings,
     activeMapSelection, setActiveMapSelection,
     statusesToKeep, setStatusesToKeep,
+    agenciesToKeep, setAgenciesToKeep,
 
     activeFeature, activeSubdivision,
     focusFeatureCoords, focusSubdivisionCoords,

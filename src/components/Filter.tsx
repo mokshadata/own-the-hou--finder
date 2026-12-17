@@ -36,3 +36,40 @@ export function Filter({ status }) {
     </div>
   );
 }
+
+export function AgencyFilter({ status }) {
+  const { agenciesToKeep, setAgenciesToKeep } = useListings();
+
+  return (
+    <div class="form-field me-8 w-full">
+      <div class="switch theme-primary">
+        <input
+          type="checkbox"
+          value={status.statusName}
+          id={status.statusSlug}
+          role="switch"
+          switch
+          checked={agenciesToKeep().includes(status.statusName)}
+          onChange={() =>
+            (agenciesToKeep().includes(status.statusName) &&
+              setAgenciesToKeep(
+                [
+                  ...new Set([
+                    ...agenciesToKeep().filter(
+                      (hey) => hey !== status.statusName,
+                    ),
+                  ]),
+                ].toSorted(),
+              )) ||
+            setAgenciesToKeep(
+              [...new Set([...agenciesToKeep(), status.statusName])].toSorted(),
+            )
+          }
+        />
+      </div>
+      <label for={status.statusSlug}>
+        {status.statusLabel} ({status.count})
+      </label>
+    </div>
+  );
+}

@@ -8,7 +8,7 @@ import { FinderDrawerProvider, FinderDrawer, FinderController, FinderDrawerPanel
 import { ListingsProvider, useListings } from '../components/ListingProvider';
 
 import { ListingCard } from '../components/Card';
-import { Filter } from '../components/Filter';
+import { Filter, AgencyFilter } from '../components/Filter';
 import { Map } from "../components/Mapbox";
 import { DownPaymentRange } from '../components/Range';
 
@@ -42,6 +42,10 @@ const subdivisionsURL = {
   "Riverside Terrace": "https://www.har.com/pricetrends/riverside-terrace-houston-realestate/1069",
   "Wilson Wm A": "https://www.har.com/pricetrends/wilson-wm-a-realestate/119",
   "Fidelity": "https://www.har.com/pricetrends/fidelity-realestate/1696",
+
+  "Garver Heights": "https://www.har.com/pricetrends/fidelity-realestate/2155",
+  "Sunnyside Place": "https://www.har.com/pricetrends/fidelity-realestate/2210",
+  "Newhaven Place": "https://www.har.com/pricetrends/newhaven-place-realestate/1687",
 }
 
 const orgReferences = {
@@ -60,8 +64,8 @@ const getListings = query(async () => {
   // (getRequestEvent() is undefined in the browser, where location wins).
   const origin = location.origin;
 
-  const listings = await json((new URL('./data/combined-20261019--single-family.json', origin)).toString());
-  const listingsWithGeocoding = await csv((new URL('./data/combined-20261019--single-family.csv', origin)).toString());
+  const listings = await json((new URL('./data/combined-20261217--single-family.json', origin)).toString());
+  const listingsWithGeocoding = await csv((new URL('./data/combined-20261217--single-family.csv', origin)).toString());
 
   const harrisCountyProgramLimits = await json((new URL('./data/unincorp-harris-county.geojson', origin)).toString());
   const cohProgramLimits = await json((new URL('./data/coh-city-limits.geojson', origin)).toString());
@@ -95,7 +99,9 @@ const getListings = query(async () => {
     ],
   }
 
-  const houses = listings.map((item) => {
+  const houses = listings
+  .filter((item) => (item.statusTitle === 'For Sale'))
+  .map((item) => {
     const listing = listingsWithGeocoding.find((geo) => (geo.harURL === item.harURL))
 
     return {
@@ -225,6 +231,22 @@ export function ListingsBody(props) {
     }))
     .toSorted((a, b) => (a.statusName.localeCompare(b.statusName)))
   )
+  const agencyHousingCount = () => (
+    Object.entries(
+      Object.groupBy(
+        listings().geoJSON.features
+        .filter((item) => (item.properties.type === 'listing'))
+        .filter((item) => (item.properties.statusTitle === 'For Sale')),
+        (item) => (item.properties.agency)
+      )
+    ).map(([statusName, properties]) => ({
+      statusName,
+      statusSlug: statusName.replace(' ', '-'),
+      count: properties?.length,
+      statusLabel: statusName,
+    }))
+    .toSorted((a, b) => (a.statusName.localeCompare(b.statusName)))
+  )
 
   return (
     <FinderDrawerProvider>
@@ -277,7 +299,11 @@ export function ListingsBody(props) {
           </Show>
         }
       >
-        <Show when={activeFeature()}>
+        <Show when={activeFeature()}
+          fallback={<div class="px-4 pt-4">
+            <h4 class="fg-accent fw-bold">Click on a house on the list to view Down Payment Assistance details.</h4>
+          </div>}
+        >
           <div class="px-4 pt-4">
             <h4 class="fg-accent">
               <span class="fw-bold">
@@ -334,8 +360,11 @@ export function ListingsBody(props) {
               based on where the home is located.
             </p>
             <div class="intro-footer d-flex flex-wrap">
-              {statusHousingCount().map((status) => (
+              {/* {statusHousingCount().map((status) => (
                 <Filter status={status} />
+              ))} */}
+              {agencyHousingCount().map((status) => (
+                <AgencyFilter status={status} />
               ))}
             </div>
           </div>
@@ -347,16 +376,18 @@ export function ListingsBody(props) {
 }
 
 export default function Listings() {
-  const { listings, setListings, statusesToKeep } = useListings()
+  const { listings, setListings, statusesToKeep, agenciesToKeep } = useListings()
   const fetchedListings = createMemo(() => getListings());
   createEffect(() => (fetchedListings()), (value, prev) => {
     setListings(value)
   })
 
   return (
-    <div class="container mx-0" data-statuses={statusesToKeep().join('|')}>
+    <div class="container mx-0" data-statuses={statusesToKeep().join('|')} data-agencies={agenciesToKeep().join('|')}>
       <div class="row">
-        <For each={listings().geoJSON.features.filter((feature) => (feature.properties.type === 'listing'))}>{(item, i) => (
+        <For each={listings().geoJSON.features
+          .filter((feature) => (feature.properties.statusTitle === 'For Sale'))
+          .filter((feature) => (feature.properties.type === 'listing'))}>{(item, i) => (
           <ListingCard item={item}/>
         )}</For> 
       </div>
