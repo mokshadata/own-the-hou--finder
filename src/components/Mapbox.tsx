@@ -10,9 +10,9 @@ export function Map(props: {
     lat: number,
   },
   zoom: number,
-  geojson: Function,
+  agencies: Function,
 }) {
-  const { activeMapSelection, setActiveMapSelection, statusesToKeep, listings, focusSubdivisionCoords } = useListings();
+  const { activeMapSelection, setActiveMapSelection, agencyHousingCount, agenciesToKeep, statusesToKeep, listings, focusClusterCoords } = useListings();
   const geojson = () => (listings().geoJSON)
 
   let mapElement;
@@ -31,6 +31,8 @@ export function Map(props: {
     if (!map) {
       return
     }
+
+    map.addControl(new mapboxgl.NavigationControl({ showCompass: false }));
 
     if (value.features.length) {
     // map.on('load', () => {
@@ -84,61 +86,63 @@ export function Map(props: {
         },
       });
 
-      map.addLayer({
-        'id': 'houses-sold',
-        'type': 'circle',
-        'source': 'houses',
-        'filter': ['==', ['get', 'statusTitle'], 'SOLD'],
-        'paint': {
-          'circle-radius': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            12, 4,   // At zoom level 5 or lower, radius is 2px
-            15, 8  // At zoom level 15 or higher, radius is 20px
-          ],
-          'circle-color': 'transparent',  // Default color
-          'circle-stroke-width': 1,
-          'circle-stroke-color': 'transparent', // Color when selected
-        },
-      });
-      map.addLayer({
-        'id': 'houses-pending',
-        'type': 'circle',
-        'source': 'houses',
-        'filter': ['==', ['get', 'statusTitle'], 'Under Contract - Pending'],
-        'paint': {
-          'circle-radius': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            12, 4,   // At zoom level 5 or lower, radius is 2px
-            15, 8  // At zoom level 15 or higher, radius is 20px
-          ],
-          'circle-color': 'transparent',  // Default color
-          'circle-stroke-width': 1,
-          'circle-stroke-color': 'transparent', // Color when selected
-        },
-      });
+      // map.addLayer({
+      //   'id': 'houses-sold',
+      //   'type': 'circle',
+      //   'source': 'houses',
+      //   'filter': ['==', ['get', 'statusTitle'], 'SOLD'],
+      //   'paint': {
+      //     'circle-radius': [
+      //       'interpolate',
+      //       ['linear'],
+      //       ['zoom'],
+      //       12, 4,   // At zoom level 5 or lower, radius is 2px
+      //       15, 8  // At zoom level 15 or higher, radius is 20px
+      //     ],
+      //     'circle-color': 'transparent',  // Default color
+      //     'circle-stroke-width': 1,
+      //     'circle-stroke-color': 'transparent', // Color when selected
+      //   },
+      // });
+      // map.addLayer({
+      //   'id': 'houses-pending',
+      //   'type': 'circle',
+      //   'source': 'houses',
+      //   'filter': ['==', ['get', 'statusTitle'], 'Under Contract - Pending'],
+      //   'paint': {
+      //     'circle-radius': [
+      //       'interpolate',
+      //       ['linear'],
+      //       ['zoom'],
+      //       12, 4,   // At zoom level 5 or lower, radius is 2px
+      //       15, 8  // At zoom level 15 or higher, radius is 20px
+      //     ],
+      //     'circle-color': 'transparent',  // Default color
+      //     'circle-stroke-width': 1,
+      //     'circle-stroke-color': 'transparent', // Color when selected
+      //   },
+      // });
 
-      map.addLayer({
-        'id': 'houses-for-sale',
-        'type': 'circle',
-        'source': 'houses',
-        'filter': ['==', ['get', 'statusTitle'], 'For Sale'],
-        'paint': {
-          'circle-radius': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            12, 4,   // At zoom level 5 or lower, radius is 2px
-            15, 8  // At zoom level 15 or higher, radius is 20px
-          ],
-          'circle-color': '#e86e24',  // Default color
-          'circle-stroke-width': 1,
-          'circle-stroke-color': '#503aa8', // Color when selected
-        },
-      });
+      agencyHousingCount().forEach((agency) => {
+        map.addLayer({
+          'id': `houses-${agency.agencySlug}`,
+          'type': 'circle',
+          'source': 'houses',
+          'filter': ['==', ['get', 'agency'], agency.agencyName],
+          'paint': {
+            'circle-radius': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              12, 4,   // At zoom level 5 or lower, radius is 2px
+              15, 8  // At zoom level 15 or higher, radius is 20px
+            ],
+            'circle-color': '#e86e24',  // Default color
+            'circle-stroke-width': 1,
+            'circle-stroke-color': '#503aa8', // Color when selected
+          },
+        });
+      })
 
       map.addLayer({
         'id': 'houses-on-map-active',
@@ -163,44 +167,58 @@ export function Map(props: {
         },
       });
 
-      map.on('mousemove', 'houses-for-sale', (e) => {
-        if (e.features.length > 0 && document && statusesToKeep().includes('For Sale')) {
-          map.getCanvas().style.cursor = 'pointer';
+      agencyHousingCount().forEach((agency) => {
+        map.on('mousemove', `houses-${agency.agencySlug}`, (e) => {
+          if (e.features.length > 0 && document && agenciesToKeep().includes(agency.agencyName)) {
+            map.getCanvas().style.cursor = 'pointer';
 
-          setActiveMapSelection(e.features[0].id)
+            setActiveMapSelection(e.features[0].id)
 
-          document.querySelector(`[data-listing="listing-${e.features[0].id}"]`)?.scrollIntoView({
-            behavior: 'smooth',
-            block: 'start',
-          })
-        }
+            document.querySelector(`[data-listing="listing-${e.features[0].id}"]`)?.scrollIntoView({
+              behavior: 'smooth',
+              block: 'start',
+            })
+          }
+        })
       })
+      // map.on('mousemove', 'houses-for-sale', (e) => {
+      //   if (e.features.length > 0 && document && statusesToKeep().includes('For Sale')) {
+      //     map.getCanvas().style.cursor = 'pointer';
 
-      map.on('mousemove', 'houses-sold', (e) => {
-        if (e.features.length > 0 && document && statusesToKeep().includes('SOLD')) {
-          map.getCanvas().style.cursor = 'pointer';
+      //     setActiveMapSelection(e.features[0].id)
 
-          setActiveMapSelection(e.features[0].id)
+      //     document.querySelector(`[data-listing="listing-${e.features[0].id}"]`)?.scrollIntoView({
+      //       behavior: 'smooth',
+      //       block: 'start',
+      //     })
+      //   }
+      // })
 
-          document.querySelector(`[data-listing="listing-${e.features[0].id}"]`)?.scrollIntoView({
-            behavior: 'smooth',
-            block: 'start',
-          })
-        }
-      })
+      // map.on('mousemove', 'houses-sold', (e) => {
+      //   if (e.features.length > 0 && document && statusesToKeep().includes('SOLD')) {
+      //     map.getCanvas().style.cursor = 'pointer';
 
-      map.on('mousemove', 'houses-pending', (e) => {
-        if (e.features.length > 0 && document && statusesToKeep().includes('Under Contract - Pending')) {
-          map.getCanvas().style.cursor = 'pointer';
+      //     setActiveMapSelection(e.features[0].id)
 
-          setActiveMapSelection(e.features[0].id)
+      //     document.querySelector(`[data-listing="listing-${e.features[0].id}"]`)?.scrollIntoView({
+      //       behavior: 'smooth',
+      //       block: 'start',
+      //     })
+      //   }
+      // })
 
-          document.querySelector(`[data-listing="listing-${e.features[0].id}"]`)?.scrollIntoView({
-            behavior: 'smooth',
-            block: 'start',
-          })
-        }
-      })
+      // map.on('mousemove', 'houses-pending', (e) => {
+      //   if (e.features.length > 0 && document && statusesToKeep().includes('Under Contract - Pending')) {
+      //     map.getCanvas().style.cursor = 'pointer';
+
+      //     setActiveMapSelection(e.features[0].id)
+
+      //     document.querySelector(`[data-listing="listing-${e.features[0].id}"]`)?.scrollIntoView({
+      //       behavior: 'smooth',
+      //       block: 'start',
+      //     })
+      //   }
+      // })
 
     // })
     }
@@ -222,36 +240,21 @@ export function Map(props: {
     );
   })
 
-  createEffect(() => (statusesToKeep()), (value, previous) => {
+  createEffect(() => (agenciesToKeep()), (value, previous) => {
     if (!map) {return}
-    if (!value.includes('SOLD')) {
-      map.setPaintProperty('houses-sold', 'circle-color', 'transparent');
-      map.setPaintProperty('houses-sold', 'circle-stroke-color', 'transparent');
-    }
-    if (!value.includes('Under Contract - Pending')) {
-      map.setPaintProperty('houses-pending', 'circle-color', 'transparent');
-      map.setPaintProperty('houses-pending', 'circle-stroke-color', 'transparent');
-    }
-    if (!value.includes('For Sale')) {
-      map.setPaintProperty('houses-for-sale', 'circle-color', 'transparent');
-      map.setPaintProperty('houses-for-sale', 'circle-stroke-color', 'transparent');
-    }
-    if (value.includes('SOLD')) {
-      map.setPaintProperty('houses-sold', 'circle-color', '#fcb900');
-      map.setPaintProperty('houses-sold', 'circle-stroke-color', '#503aa8');
-    }
-    if (value.includes('Under Contract - Pending')) {
-      map.setPaintProperty('houses-pending', 'circle-color', '#fcb900');
-      map.setPaintProperty('houses-pending', 'circle-stroke-color', '#503aa8');
-    }
-    if (value.includes('For Sale')) {
-      map.setPaintProperty('houses-for-sale', 'circle-color', '#e86e24');
-      map.setPaintProperty('houses-for-sale', 'circle-stroke-color', '#503aa8');
-    }
 
+    agencyHousingCount().forEach((agency) => {
+      if (value.includes(agency.agencyName)) {
+        map.setPaintProperty(`houses-${agency.agencySlug}`, 'circle-color', '#e86e24');
+        map.setPaintProperty(`houses-${agency.agencySlug}`, 'circle-stroke-color', '#503aa8');
+      } else {
+        map.setPaintProperty(`houses-${agency.agencySlug}`, 'circle-color', 'transparent');
+        map.setPaintProperty(`houses-${agency.agencySlug}`, 'circle-stroke-color', 'transparent');
+      }
+    })
   })
   
-  createEffect(() => (focusSubdivisionCoords()), (value, previous) => {    
+  createEffect(() => (focusClusterCoords()), (value, previous) => {    
     if (!map || !value.length) {return}
 
     map.flyTo({

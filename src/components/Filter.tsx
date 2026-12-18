@@ -37,7 +37,7 @@ export function Filter({ status }) {
   );
 }
 
-export function AgencyFilter({ status }) {
+export function AgencyFilter({ agency }) {
   const { agenciesToKeep, setAgenciesToKeep } = useListings();
 
   return (
@@ -45,30 +45,30 @@ export function AgencyFilter({ status }) {
       <div class="switch theme-primary">
         <input
           type="checkbox"
-          value={status.statusName}
-          id={status.statusSlug}
+          value={agency.agencyName}
+          id={agency.agencySlug}
           role="switch"
           switch
-          checked={agenciesToKeep().includes(status.statusName)}
+          checked={agenciesToKeep().includes(agency.agencyName)}
           onChange={() =>
-            (agenciesToKeep().includes(status.statusName) &&
+            (agenciesToKeep().includes(agency.agencyName) &&
               setAgenciesToKeep(
                 [
                   ...new Set([
                     ...agenciesToKeep().filter(
-                      (hey) => hey !== status.statusName,
+                      (hey) => hey !== agency.agencyName,
                     ),
                   ]),
                 ].toSorted(),
               )) ||
             setAgenciesToKeep(
-              [...new Set([...agenciesToKeep(), status.statusName])].toSorted(),
+              [...new Set([...agenciesToKeep(), agency.agencyName])].toSorted(),
             )
           }
         />
       </div>
-      <label for={status.statusSlug}>
-        {status.statusLabel} ({status.count})
+      <label for={agency.agencySlug}>
+        {agency.agencyLabel} ({agency.count})
       </label>
     </div>
   );

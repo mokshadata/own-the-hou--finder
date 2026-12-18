@@ -16,37 +16,7 @@ import { points, bbox, bboxPolygon, transformScale, booleanContains, toWgs84, fe
 
 import { csv, json } from "d3-fetch";
 
-import { toTitleCase } from '../utils';
-
-const subdivisionsURL = {
-  'Avenue Park Replat': 'https://www.har.com/pricetrends/avenue-park-replat-realestate/16111',
-
-  'Robins Landing': 'https://www.har.com/pricetrends/robins-landing-realestate/16207',
-  'Pineapple Square': 'https://www.har.com/geomarketarea/medical-center-south-realestate/92',
-  'Waverly Gardens': 'https://www.har.com/pricetrends/waverly-gardens-realestate/2155',
-  'Allison Park': 'https://www.har.com/pricetrends/allison-park-realestate/16107',
-  'Flower City': 'https://www.har.com/pricetrends/flower-city-realestate/2220',
-  'Green Ridge North': 'https://www.har.com/pricetrends/green-ridge-north-realestate/2554',
-  'Northwest Park': 'https://www.har.com/pricetrends/northwest-park-realestate/3402',
-  'Central Gardens Ext': 'https://www.har.com/pricetrends/central-gardens-77026-realestate/1582',
-  'Highland Heights': 'https://www.har.com/pricetrends/highland-heights-realestate/3532',
-  'Mansfield Park': 'https://www.har.com/pricetrends/mansfield-park-realestate/15773',
-
-  "Highland Acre Homes": "https://www.har.com/pricetrends/highland-acre-homes-realestate/3446",
-  "Carver Estates": "https://www.har.com/pricetrends/carver-estates-realestate/3554",
-  "Ryon": "https://www.har.com/pricetrends/ryon-realestate/594",
-  "Meadow Creek Village": "https://www.har.com/pricetrends/meadow-creek-village-realestate/865",
-  "Stratton Place": "https://www.har.com/pricetrends/stratton-place-realestate/1141",
-  "Prairie Home": "https://www.har.com/pricetrends/prairie-home-realestate/126",
-  "Sydnor": "https://www.har.com/pricetrends/sydnor-realestate/1010",
-  "Riverside Terrace": "https://www.har.com/pricetrends/riverside-terrace-houston-realestate/1069",
-  "Wilson Wm A": "https://www.har.com/pricetrends/wilson-wm-a-realestate/119",
-  "Fidelity": "https://www.har.com/pricetrends/fidelity-realestate/1696",
-
-  "Garver Heights": "https://www.har.com/pricetrends/fidelity-realestate/2155",
-  "Sunnyside Place": "https://www.har.com/pricetrends/fidelity-realestate/2210",
-  "Newhaven Place": "https://www.har.com/pricetrends/newhaven-place-realestate/1687",
-}
+import { toTitleCase, groupPointsWithinDistance } from '../utils';
 
 const orgReferences = {
   'Avenue CDC': 'https://avenuecdc.org/affordable-homes/for-sale/',
@@ -120,48 +90,8 @@ const getListings = query(async () => {
   }))
   .map((item) => ({
     ...item,
-    subdivisionURL: subdivisionsURL[item.subdivision],
     agencyURL: orgReferences[item.agency],
   }))
-  .toSorted((a, b) => (
-    `${a.subdivision} ${a.streetName} ${(a.houseNumber + '').padStart(6, '0')}`
-      .localeCompare(`${b.subdivision} ${b.streetName} ${(b.houseNumber + '').padStart(6, '0')}`)
-  ))
-
-  const groupedBySubs = Object.entries(Object.groupBy(houses, (house) => (house.subdivision)))
-    .map(([subdivision, houses]) => ([subdivision, {
-      geoCollection: houses?.map((house) => ([house.longitude, house.latitude])),
-      houses,
-      subdivisionURL: subdivisionsURL[subdivision],
-      subdivisionURLParts: subdivisionsURL[subdivision].split('/'),
-    }]))
-    .map(([subdivision, collection]) => ([subdivision, {
-      ...collection,
-      feature: transformScale(bboxPolygon(bbox(points(collection.geoCollection))), 2),
-      subdivisionID: collection.subdivisionURLParts[collection.subdivisionURLParts.length - 1] * 1,
-    }]))
-    .map(([subdivision, item]) => ({
-      id: item.subdivisionID,
-      type: 'Feature',
-      ...item.feature,
-      // geometry: {
-      //   ...item.feature.geometry,
-      //   coordinates: [item.feature.geometry.coordinates],
-      // },
-      properties: {
-        subdivisionName: subdivision,
-        houses: item.houses.map((house) => (house.id)),
-        houseCount: item.houses.length,
-        subdivisionURL: item.subdivisionURL,
-        agencies: Object.entries((Object.groupBy(item.houses, (house) => (house.agency))))
-          .map(([agency, houses]) => ({
-            name: agency,
-            url: orgReferences[agency],
-            count: houses?.length,
-          })),
-        type: 'subdivision',
-      },
-    }))
 
   const geoCollection = houses.map(({id, latitude, longitude, ...item}) => ({
     type: 'Feature',
@@ -191,12 +121,65 @@ const getListings = query(async () => {
     }
   }))
 
+  const groupedByNeighborhoods = Object.entries(
+    Object.groupBy(geoCollection, (house) => (house.properties.neighborhood.SNBNAME))
+  )
+  .map(([neighborhoodName, houses]) => {
+    const neighborhoodFeature = cohSuperNeighborhoodsProjected.features.find((neigh) => (neigh.properties.SNBNAME === neighborhoodName))
+    return {
+      ...neighborhoodFeature,
+      id: `${neighborhoodFeature.id}`.padStart(6, '0').padStart(7, '1') * 1,
+      properties: {
+        ...neighborhoodFeature.properties,
+        houses,
+        count: houses.length,
+        agencies: Object.entries((Object.groupBy(houses, (house) => (house.properties.agency))))
+          .map(([agency, agencyHouses]) => ({
+            name: agency,
+            url: orgReferences[agency],
+            count: agencyHouses?.length,
+          })),
+        type: 'neighborhood-collection',
+      },
+    }
+  })
+
+  const clusters = groupPointsWithinDistance({ type: 'FeatureCollection', features: geoCollection }, 1)
+
+  const clusterFeatures = clusters
+    .toSorted((a, b) => (b.length - a.length))
+    .map((houses, clusterIndex) => ({
+      id:`${clusterIndex}`.padStart(8, '0').padStart(9, '1') * 1,
+      ...transformScale(bboxPolygon(bbox(points(houses.map((house) => (house.geometry.coordinates))))), 2),
+      properties: {
+        houses,
+        agencies: Object.entries((Object.groupBy(houses, (house) => (house.properties.agency))))
+          .map(([agency, houses]) => ({
+            name: agency,
+            url: orgReferences[agency],
+            count: houses?.length,
+          })),
+        type: 'cluster',
+      },
+    }))
+
+  const sortedByClusters = houses
+    .map((house) => ({...house, cluster: clusterFeatures.find((cluster) => (cluster.properties.houses.map(({ id }) => (id)).includes(house.id)))}))
+    .map((house) => ({...house, sortingId: `${house.cluster.id} ${house.streetName} ${(house.houseNumber + '').padStart(6, '0')}`}))
+    .toSorted((a, b) => (
+      a.sortingId.localeCompare(b.sortingId)
+    ))
+
   const geoJSON = {
     type: 'FeatureCollection',
-    features: [...geoCollection, ...groupedBySubs, ...programBoundsGeoJSON.features, ],
+    features: [...geoCollection.toSorted((a, b) => (
+      sortedByClusters.find((house) => (a.id === house.id)).sortingId.localeCompare(
+        sortedByClusters.find((house) => (b.id === house.id)).sortingId
+      )
+    )), ...groupedByNeighborhoods, ...clusterFeatures, ...programBoundsGeoJSON.features, ],
   }
 
-  return {houses, geoJSON}
+  return { houses: sortedByClusters, geoJSON}
 
 }, 'listings');
 
@@ -215,38 +198,7 @@ export function ListingsLayout(props) {
 }
 
 export function ListingsBody(props) {
-  const { listings, activeFeature, activeSubdivision } = useListings()
-
-  const statusHousingCount = () => (
-    Object.entries(
-      Object.groupBy(
-        listings().geoJSON.features.filter((item) => (item.properties.type === 'listing')),
-        (item) => (item.properties.statusTitle)
-      )
-    ).map(([statusName, properties]) => ({
-      statusName,
-      statusSlug: statusName.replace(' ', '-'),
-      count: properties?.length,
-      statusLabel: toTitleCase(statusName),
-    }))
-    .toSorted((a, b) => (a.statusName.localeCompare(b.statusName)))
-  )
-  const agencyHousingCount = () => (
-    Object.entries(
-      Object.groupBy(
-        listings().geoJSON.features
-        .filter((item) => (item.properties.type === 'listing'))
-        .filter((item) => (item.properties.statusTitle === 'For Sale')),
-        (item) => (item.properties.agency)
-      )
-    ).map(([statusName, properties]) => ({
-      statusName,
-      statusSlug: statusName.replace(' ', '-'),
-      count: properties?.length,
-      statusLabel: statusName,
-    }))
-    .toSorted((a, b) => (a.statusName.localeCompare(b.statusName)))
-  )
+  const { listings, activeFeature, activeNeighborhood, agencyHousingCount } = useListings()
 
   return (
     <FinderDrawerProvider>
@@ -310,16 +262,13 @@ export function ListingsBody(props) {
                 {toTitleCase(activeFeature().properties.neighborhood.SNBNAME)}{" "}
                 Neighborhood
               </span>
-              <span>
-                , {activeFeature().properties.subdivision} Subdivision
-              </span>
             </h4>
             <h4 class="mt-6 mb-6">
               {activeFeature().properties.addressLine1}
               <br />
               {activeFeature().properties.addressLine2}
             </h4>
-            {activeSubdivision().properties.agencies.map((item) => (
+            {activeNeighborhood().properties.agencies.map((item) => (
               <p class="mb-0">
                 {item.count} house{(item.count > 1 && "s") || ""} available
                 through{" "}
@@ -363,8 +312,8 @@ export function ListingsBody(props) {
               {/* {statusHousingCount().map((status) => (
                 <Filter status={status} />
               ))} */}
-              {agencyHousingCount().map((status) => (
-                <AgencyFilter status={status} />
+              {agencyHousingCount().map((agency) => (
+                <AgencyFilter agency={agency} />
               ))}
             </div>
           </div>
